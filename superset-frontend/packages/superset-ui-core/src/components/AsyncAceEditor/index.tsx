@@ -26,6 +26,7 @@ import type {
 } from 'brace';
 import type AceEditor from 'react-ace';
 import type { IAceEditorProps } from 'react-ace';
+import type { Ace } from 'ace-builds';
 
 import {
   AsyncEsmComponent,
@@ -207,6 +208,49 @@ export function AsyncAceEditor(
           }
         }, [keywords, setCompleters]);
 
+        // Move autocomplete popup to the nearest parent container with data-ace-container
+        useEffect(() => {
+          const editorInstance = (ref as React.RefObject<AceEditor>)?.current
+            ?.editor;
+          if (!editorInstance) return;
+
+          const moveAutocompleteToContainer = () => {
+            const editorContainer = editorInstance.container;
+            const autocompletePopup =
+              (editorContainer?.querySelector(
+                '.ace_autocomplete',
+              ) as HTMLElement) ||
+              (document.querySelector('.ace_autocomplete') as HTMLElement);
+            if (autocompletePopup) {
+              const targetContainer =
+                editorContainer?.closest('#ace-editor') ||
+                editorContainer?.parentElement;
+              if (targetContainer && targetContainer !== document.body) {
+                targetContainer.appendChild(autocompletePopup);
+                autocompletePopup.setAttribute('data-ace-autocomplete', 'true');
+              }
+            }
+          };
+
+          // Hook into Ace's command execution to detect when autocomplete starts
+          const handleAfterExec = (e: Ace.Operation) => {
+            if (
+              e.command.name &&
+              ['insertstring', 'startAutocomplete'].includes(e.command.name)
+            ) {
+              moveAutocompleteToContainer();
+            }
+          };
+
+          editorInstance.commands.on('afterExec', handleAfterExec);
+
+          return () => {
+            if (editorInstance.commands) {
+              editorInstance.commands.off('afterExec', handleAfterExec);
+            }
+          };
+        }, [ref]);
+
         return (
           <>
             <Global
@@ -291,6 +335,9 @@ export function AsyncAceEditor(
                 }
 
                 & .tooltip-detail {
+                  display: flex;
+                  flex-direction: row;
+                  align-items: center;
                   background-color: ${token.colorBgContainer};
                   white-space: pre-wrap;
                   word-break: break-all;
@@ -314,6 +361,11 @@ export function AsyncAceEditor(
                   & .tooltip-detail-body {
                     word-break: break-word;
                     color: ${token.colorTextSecondary};
+
+                    & .tooltip-detail-body-element {
+                      background-color: ${token.colorBgLayout};
+                      padding: ${token.paddingXS}px;
+                    }
                   }
 
                   & .tooltip-detail-head,
